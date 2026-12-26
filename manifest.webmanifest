@@ -1,0 +1,20 @@
+{
+  "name": "내려요 v3 — 지하철 하차 예고 & 자리 양보",
+  "short_name": "내려요",
+  "description": "2호선·9호선·신분당선 익명 구역 하차 예고, 착좌 확률 예측 및 자리 양보 프로토타입",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#00A84D",
+  "background_color": "#F4F6F9",
+  "lang": "ko",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
