@@ -1,0 +1,2029 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#00A84D" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <title>내려요 v3 — 지하철 하차 예고 & 자리 양보 프로토타입</title>
+  <style>
+    :root {
+      --bg-desk: #E8EDF3;
+      --bg-app: #F4F6F9;
+      --surface: #FFFFFF;
+      --surface-subtle: #F7F8FA;
+      --ink: #191F28;
+      --ink-secondary: #4E5968;
+      --ink-muted: #8B95A1;
+      --border: #E5E8EB;
+      --soft: #F2F4F6;
+
+      --accent: #00A84D;
+      --accent-soft: #E6F6EC;
+      --accent-ink: #FFFFFF;
+      --accent-text: #007A38;
+
+      --blue: #3182F6;
+      --blue-soft: #EBF3FE;
+      --amber: #F59E0B;
+      --amber-soft: #FEF3C7;
+      --danger: #EF4444;
+      --danger-soft: #FEF2F2;
+      --green: #059669;
+      --green-soft: #ECFDF5;
+
+      --radius: 18px;
+      --shadow-card: 0 2px 10px rgba(25, 31, 40, 0.04);
+      --shadow-float: 0 14px 36px rgba(25, 31, 40, 0.14);
+      --font: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", "Malgun Gothic", "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--font);
+      color: var(--ink);
+      background: var(--bg-desk);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .desk-toolbar { display: none; }
+
+    @media (min-width: 768px) {
+      body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 16px 16px 28px;
+        background: radial-gradient(circle at 20% 0%, #EEF2F7 0%, #DFE6EF 100%);
+      }
+      .desk-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        max-width: 440px;
+        margin-bottom: 10px;
+        padding: 0 4px;
+      }
+      .desk-brand {
+        font-size: 13px;
+        font-weight: 700;
+        color: #333D4B;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .pill-toggle {
+        appearance: none;
+        border: 1px solid #D1D6DB;
+        background: #FFFFFF;
+        color: #333D4B;
+        font-family: var(--font);
+        font-size: 11.5px;
+        font-weight: 700;
+        padding: 5.5px 12px;
+        border-radius: 999px;
+        cursor: pointer;
+      }
+      .pill-toggle.active { background: #191F28; color: #FFFFFF; border-color: #191F28; }
+    }
+
+    .phone-stage { width: 100%; display: flex; justify-content: center; }
+
+    .app-shell {
+      position: relative;
+      width: 100%;
+      min-height: 100vh;
+      background: var(--bg-app);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .app-shell.vibrate-preview { animation: deviceShake 0.4s ease-in-out; }
+    @keyframes deviceShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-5px) rotate(-0.3deg); }
+      40% { transform: translateX(5px) rotate(0.3deg); }
+      60% { transform: translateX(-3px); }
+      80% { transform: translateX(3px); }
+    }
+
+    @media (min-width: 768px) {
+      .app-shell {
+        max-width: 430px;
+        min-height: 820px;
+        height: min(864px, calc(100vh - 76px));
+        border-radius: 26px;
+        overflow: hidden;
+        box-shadow: var(--shadow-float);
+      }
+      body.frame-on .app-shell {
+        border: 10px solid #1C2026;
+        border-radius: 42px;
+        box-shadow: 0 24px 64px rgba(15, 23, 42, 0.25), 0 0 0 2px #363D47;
+      }
+      body.frame-on .phone-notch {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 24px 6px;
+        background: var(--surface);
+        font-size: 12px;
+        font-weight: 700;
+        flex-shrink: 0;
+        position: relative;
+      }
+      body.frame-on .notch-pill {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        top: 8px;
+        width: 92px;
+        height: 20px;
+        border-radius: 999px;
+        background: #1C2026;
+      }
+    }
+    .phone-notch { display: none; }
+
+    /* Header */
+    .app-header {
+      background: var(--surface);
+      padding: 12px 15px 11px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      z-index: 10;
+    }
+
+    .header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 9px;
+    }
+
+    .logo-wrap { display: flex; align-items: center; gap: 8px; }
+    .logo-mark {
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+    .logo-title { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; display: flex; align-items: center; gap: 5px; }
+    .v-badge { font-size: 9.5px; font-weight: 800; background: #191F28; color: #FFFFFF; padding: 1.5px 5px; border-radius: 5px; }
+    .proto-sub { font-size: 10px; color: var(--ink-muted); font-weight: 600; display: flex; align-items: center; gap: 4px; margin-top: 1px; }
+    .proto-dot { width: 5.5px; height: 5.5px; border-radius: 50%; background: var(--blue); }
+
+    .header-chips { display: flex; align-items: center; gap: 5px; }
+    .chip-btn {
+      appearance: none;
+      border: none;
+      background: var(--soft);
+      color: var(--ink);
+      font-family: var(--font);
+      font-size: 11px;
+      font-weight: 800;
+      padding: 5.5px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .chip-btn.ticket { background: var(--blue-soft); color: #1D4ED8; }
+    .chip-btn.unlimited { background: var(--amber-soft); color: #92400E; }
+
+    /* Line Tabs */
+    .line-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+      background: var(--soft);
+      padding: 3px;
+      border-radius: 12px;
+    }
+    .line-tab {
+      appearance: none;
+      border: none;
+      background: transparent;
+      font-family: var(--font);
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--ink-secondary);
+      padding: 7.5px 6px;
+      border-radius: 9px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .line-tab .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .line-tab.active { background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+
+    /* Main Scroll */
+    .app-main {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 12px 14px 92px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .panel { display: none; flex-direction: column; gap: 12px; }
+    .panel.active { display: flex; }
+
+    /* Generic Card */
+    .card {
+      background: var(--surface);
+      border-radius: var(--radius);
+      padding: 15px;
+      box-shadow: var(--shadow-card);
+      border: 1px solid rgba(229, 232, 235, 0.72);
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .card-title { font-size: 14.5px; font-weight: 800; letter-spacing: -0.02em; }
+    .card-sub { font-size: 11px; color: var(--ink-muted); font-weight: 500; }
+
+    /* Routine Chip Row */
+    .routine-chip-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .routine-chip {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      font-family: var(--font);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 8px 12px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      min-width: 0;
+      flex: 1;
+      box-shadow: var(--shadow-card);
+    }
+    .routine-chip span.txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .icon-pill-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink-secondary);
+      font-family: var(--font);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 8px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* Big Role CTA Buttons */
+    .role-cta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 9px;
+    }
+    .role-cta {
+      appearance: none;
+      border: 2px solid transparent;
+      border-radius: 16px;
+      padding: 15px 12px;
+      font-family: var(--font);
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: transform 0.1s ease, box-shadow 0.16s ease;
+    }
+    .role-cta:active { transform: scale(0.975); }
+    .role-cta.seated {
+      background: var(--accent);
+      color: var(--accent-ink);
+      box-shadow: 0 6px 16px rgba(0, 168, 77, 0.22);
+    }
+    .role-cta.standing {
+      background: #191F28;
+      color: #FFFFFF;
+      box-shadow: 0 6px 16px rgba(25, 31, 40, 0.18);
+    }
+    .role-cta .r-title { font-size: 15.5px; font-weight: 800; letter-spacing: -0.02em; }
+    .role-cta .r-sub { font-size: 11px; opacity: 0.84; font-weight: 600; }
+
+    /* Active Exit Banner with 5-min Countdown */
+    .active-hint-card {
+      background: #ECFDF5;
+      border: 1.5px solid #A7F3D0;
+      border-radius: 15px;
+      padding: 11px 13px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .active-hint-card.show { display: flex; }
+    .active-hint-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+    .expiry-chip {
+      display: inline-flex;
+      align-items: center;
+      font-size: 10px;
+      font-weight: 800;
+      color: #065F46;
+      background: #D1FAE5;
+      padding: 2.5px 7px;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    /* Route Controls */
+    .route-row { display: flex; align-items: center; gap: 7px; }
+    .select-box {
+      flex: 1;
+      appearance: none;
+      border: 1.5px solid var(--border);
+      background: var(--surface-subtle);
+      color: var(--ink);
+      font-family: var(--font);
+      font-size: 13.5px;
+      font-weight: 700;
+      padding: 9px 28px 9px 11px;
+      border-radius: 12px;
+      cursor: pointer;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='%236B7684' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 9px center;
+      min-width: 0;
+    }
+    .seg-pills {
+      display: inline-flex;
+      background: var(--soft);
+      padding: 2.5px;
+      border-radius: 8px;
+      gap: 2px;
+    }
+    .seg-pill {
+      appearance: none;
+      border: none;
+      background: transparent;
+      font-family: var(--font);
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--ink-secondary);
+      padding: 4.5px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .seg-pill.active { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .seg-pill.express.active { background: #D9483B; color: #FFFFFF; }
+
+    .next-stops {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin-top: 9px;
+      font-size: 11.5px;
+      color: var(--ink-secondary);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .next-stops::-webkit-scrollbar { display: none; }
+    .stop-tag { font-size: 9.5px; font-weight: 800; padding: 2px 5px; border-radius: 5px; background: var(--accent-soft); color: var(--accent-text); }
+    .stop-tag.now { background: var(--accent); color: var(--accent-ink); }
+
+    /* Train Strip */
+    .train-scroll {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 6px 2px 8px;
+      scrollbar-width: thin;
+      scrollbar-color: #D1D6DB transparent;
+    }
+    .train-scroll::-webkit-scrollbar { height: 4px; }
+    .train-scroll::-webkit-scrollbar-thumb { background: #D1D6DB; border-radius: 99px; }
+
+    .car-tile {
+      appearance: none;
+      border: 2px solid var(--border);
+      background: var(--surface-subtle);
+      border-radius: 12px;
+      padding: 8px 6px 7px;
+      min-width: 62px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      font-family: var(--font);
+      position: relative;
+    }
+    .car-tile:first-child { border-top-left-radius: 18px; }
+    .car-tile:last-child { border-top-right-radius: 18px; }
+    .car-tile.selected { border-color: var(--accent); background: #FFFFFF; box-shadow: 0 4px 12px rgba(25, 31, 40, 0.08); }
+    .car-tile.cold { border-style: dashed; background: #F8FAFC; }
+    .car-num { font-size: 11.5px; font-weight: 800; color: var(--ink); }
+    .car-bar { width: 100%; height: 6px; border-radius: 999px; background: #E5E8EB; overflow: hidden; }
+    .car-fill { height: 100%; border-radius: 999px; transition: width 0.3s ease; }
+    .car-lbl { font-size: 9.5px; font-weight: 700; padding: 1.5px 5px; border-radius: 5px; white-space: nowrap; }
+
+    /* Bench Zones */
+    .source-tag {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2.5px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .source-tag.live { background: var(--green-soft); color: #047857; }
+    .source-tag.public { background: var(--blue-soft); color: #1D4ED8; }
+
+    .zone-wrap { position: relative; border-radius: 14px; overflow: hidden; }
+    .zone-blur.locked { filter: blur(6px); pointer-events: none; user-select: none; opacity: 0.72; }
+
+    .car-box {
+      background: #F4F6F9;
+      border: 1.5px solid #DDE2E8;
+      border-radius: 15px;
+      padding: 10px 9px 11px;
+    }
+    .door-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      margin-bottom: 8px;
+    }
+    .door-pill {
+      font-size: 10px;
+      font-weight: 800;
+      color: var(--ink-secondary);
+      background: #FFFFFF;
+      border: 1px solid #DDE2E8;
+      border-radius: 6px;
+      padding: 3px 0;
+      text-align: center;
+    }
+    .bench-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+    .bench-card {
+      appearance: none;
+      border: 1.5px solid var(--border);
+      background: #FFFFFF;
+      border-radius: 13px;
+      padding: 10px 8px 9px;
+      text-align: left;
+      cursor: pointer;
+      font-family: var(--font);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      position: relative;
+      transition: opacity 0.25s ease, transform 0.1s ease;
+    }
+    .bench-card:active { transform: scale(0.97); }
+    .bench-card.trust-high { border-color: #10B981; box-shadow: 0 0 0 2px rgba(16,185,129,0.12); }
+    .bench-card.trust-low { opacity: 0.48; border-style: dashed; background: #F1F5F9; }
+    .bench-card.pub { border-color: #93C5FD; background: #F8FBFF; }
+    .bench-card.pulse-2 { animation: seatPulse 2.1s ease-in-out infinite; }
+    @keyframes seatPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(16,185,129,0.34); }
+      50% { box-shadow: 0 0 0 5px rgba(16,185,129,0); }
+    }
+    .bz-name { font-size: 12.5px; font-weight: 800; color: var(--ink); }
+    .bz-cap { font-size: 9.5px; color: var(--ink-muted); font-weight: 600; }
+    .bz-bars { display: flex; gap: 2.5px; }
+    .bz-seg { flex: 1; height: 7px; border-radius: 3px; background: #E2E8F0; }
+    .bz-seg.hot { background: #10B981; }
+    .bz-seg.mid { background: #F59E0B; }
+    .bz-seg.pub { background: #60A5FA; }
+    .bz-stat { font-size: 11px; font-weight: 800; color: var(--ink); white-space: nowrap; }
+    .bz-trust { font-size: 9.5px; font-weight: 700; padding: 2px 5px; border-radius: 5px; align-self: flex-start; }
+    .bz-trust.high { background: #D1FAE5; color: #065F46; }
+    .bz-trust.mid { background: #FEF3C7; color: #92400E; }
+    .bz-trust.low { background: #E2E8F0; color: #475569; }
+    .bz-trust.pub { background: #DBEAFE; color: #1E40AF; }
+
+    .lock-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(255,255,255,0.82);
+      backdrop-filter: blur(2.5px);
+      -webkit-backdrop-filter: blur(2.5px);
+      border-radius: 14px;
+      border: 1.5px dashed #B0B8C1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 16px;
+      gap: 8px;
+      z-index: 4;
+    }
+    .lock-msg { font-size: 13px; font-weight: 800; line-height: 1.4; max-width: 250px; margin: 0; word-break: keep-all; }
+
+    .primary-btn {
+      appearance: none;
+      border: none;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-family: var(--font);
+      font-size: 13.5px;
+      font-weight: 800;
+      padding: 12px 16px;
+      border-radius: 13px;
+      cursor: pointer;
+      width: 100%;
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+    .primary-btn:hover { filter: brightness(0.95); }
+    .primary-btn:active { transform: scale(0.985); }
+    .primary-btn:disabled { background: #CBD5E1; color: #64748B; cursor: not-allowed; filter: none; }
+
+    .dark-btn {
+      appearance: none;
+      border: none;
+      background: #191F28;
+      color: #FFFFFF;
+      font-family: var(--font);
+      font-size: 13px;
+      font-weight: 800;
+      padding: 11px 15px;
+      border-radius: 12px;
+      cursor: pointer;
+      width: 100%;
+    }
+    .secondary-btn {
+      appearance: none;
+      border: 1.5px solid var(--border);
+      background: #FFFFFF;
+      color: var(--ink-secondary);
+      font-family: var(--font);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 10px 14px;
+      border-radius: 12px;
+      cursor: pointer;
+      width: 100%;
+    }
+    .danger-btn {
+      appearance: none;
+      border: 1.5px solid #FECACA;
+      background: var(--danger-soft);
+      color: #DC2626;
+      font-family: var(--font);
+      font-size: 12.5px;
+      font-weight: 800;
+      padding: 10px 14px;
+      border-radius: 12px;
+      cursor: pointer;
+      width: 100%;
+    }
+    .ghost-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-family: var(--font);
+      font-size: 11px;
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      cursor: pointer;
+      padding: 4px 8px;
+    }
+
+    .fallback-note {
+      margin-top: 9px;
+      background: var(--blue-soft);
+      border: 1px solid #BFDBFE;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 11px;
+      color: #1E3A8A;
+      line-height: 1.4;
+    }
+    .policy-badge {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      font-size: 10px;
+      font-weight: 700;
+      color: #475569;
+      background: #F1F5F9;
+      border-radius: 999px;
+      padding: 6px 10px;
+      text-align: center;
+    }
+
+    /* YIELD TAB */
+    .yield-hero {
+      background: linear-gradient(135deg, #065F46 0%, #059669 100%);
+      color: #FFFFFF;
+      border-radius: var(--radius);
+      padding: 18px 16px;
+      box-shadow: 0 8px 22px rgba(5, 150, 105, 0.22);
+    }
+    .yield-eyebrow { font-size: 11px; font-weight: 700; opacity: 0.85; margin-bottom: 4px; }
+    .yield-title { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 6px; }
+    .yield-desc { font-size: 12px; opacity: 0.9; line-height: 1.45; margin-bottom: 14px; }
+
+    .cap-box {
+      background: rgba(255,255,255,0.16);
+      border-radius: 12px;
+      padding: 9px 11px;
+    }
+    .cap-top { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; margin-bottom: 6px; }
+    .cap-bar { height: 7px; border-radius: 999px; background: rgba(255,255,255,0.24); overflow: hidden; }
+    .cap-fill { height: 100%; border-radius: 999px; background: #FDE68A; transition: width 0.35s ease; }
+
+    .match-card {
+      border: 2px solid #A7F3D0;
+      background: #ECFDF5;
+      border-radius: 16px;
+      padding: 14px;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .match-card.show { display: flex; }
+    .match-top { display: flex; align-items: center; gap: 10px; }
+    .match-avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      flex-shrink: 0;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+    }
+
+    .priority-note {
+      background: #FFFBEB;
+      border: 1px solid #FDE68A;
+      border-radius: 13px;
+      padding: 11px 12px;
+      font-size: 11.5px;
+      color: #92400E;
+      line-height: 1.45;
+      font-weight: 600;
+    }
+
+    /* PROFILE / RECORDS TAB */
+    .profile-hero {
+      background: linear-gradient(135deg, #191F28 0%, #2B3443 100%);
+      color: #FFFFFF;
+      border-radius: var(--radius);
+      padding: 17px 15px;
+    }
+    .hero-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .hstat {
+      background: rgba(255,255,255,0.1);
+      border-radius: 12px;
+      padding: 10px 7px;
+      text-align: center;
+    }
+    .hstat-num { font-size: 17px; font-weight: 800; color: #FFFFFF; }
+    .hstat-num.gold { color: #FDE68A; }
+    .hstat-num.mint { color: #6EE7B7; }
+    .hstat-lbl { font-size: 10px; color: rgba(255,255,255,0.72); margin-top: 2px; font-weight: 600; }
+
+    .rank-list { display: flex; flex-direction: column; gap: 7px; margin-top: 9px; }
+    .rank-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 10px;
+      background: var(--surface-subtle);
+      border-radius: 11px;
+    }
+    .rank-item.me { background: #ECFDF5; border: 1px solid #A7F3D0; }
+    .rank-left { display: flex; align-items: center; gap: 9px; }
+    .rank-num {
+      width: 23px; height: 23px; border-radius: 7px;
+      background: #E5E8EB; font-size: 11px; font-weight: 800;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .rank-num.r1 { background: #FEF3C7; color: #92400E; }
+
+    details.fold-card {
+      background: var(--surface);
+      border-radius: var(--radius);
+      border: 1px solid rgba(229,232,235,0.72);
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+    }
+    details.fold-card summary {
+      list-style: none;
+      padding: 14px 15px;
+      font-size: 13.5px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    details.fold-card summary::-webkit-details-marker { display: none; }
+    details.fold-card summary::after { content: "▾"; color: var(--ink-muted); font-size: 13px; }
+    details.fold-card[open] summary::after { content: "▴"; }
+    .fold-body { padding: 0 15px 14px; display: flex; flex-direction: column; gap: 8px; }
+
+    .bm-item {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 11px;
+      font-size: 11.5px;
+      line-height: 1.4;
+      color: var(--ink-secondary);
+    }
+    .bm-item strong { color: var(--ink); display: block; margin-bottom: 2px; font-size: 12px; }
+
+    .history-list { display: flex; flex-direction: column; gap: 6px; }
+    .history-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8.5px 10px;
+      background: var(--surface-subtle);
+      border-radius: 10px;
+      font-size: 11.5px;
+    }
+    .history-pts { font-weight: 800; color: var(--green); white-space: nowrap; }
+
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--surface-subtle);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+    .switch-btn {
+      appearance: none;
+      width: 44px; height: 24px;
+      border-radius: 999px;
+      background: #CBD5E1;
+      border: none;
+      position: relative;
+      cursor: pointer;
+      transition: background 0.16s ease;
+      flex-shrink: 0;
+    }
+    .switch-btn::after {
+      content: "";
+      position: absolute;
+      top: 3px; left: 3px;
+      width: 18px; height: 18px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      transition: transform 0.16s ease;
+    }
+    .switch-btn.on { background: var(--accent); }
+    .switch-btn.on::after { transform: translateX(20px); }
+
+    /* Bottom Nav (Clean 3 tabs) */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: rgba(255,255,255,0.96);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 8px 12px calc(9px + env(safe-area-inset-bottom, 0px));
+      z-index: 20;
+    }
+    @media (min-width: 768px) { .bottom-nav { position: absolute; } }
+
+    .nav-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--ink-muted);
+      font-family: var(--font);
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      padding: 4px;
+      cursor: pointer;
+    }
+    .nav-btn.active { color: var(--ink); }
+
+    /* Bottom Sheets */
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15,23,42,0.46);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 40;
+    }
+    @media (min-width: 768px) { .sheet-backdrop { position: absolute; } }
+    .sheet-backdrop.open { display: flex; }
+
+    .sheet-panel {
+      width: 100%;
+      max-width: 430px;
+      background: #FFFFFF;
+      border-top-left-radius: 22px;
+      border-top-right-radius: 22px;
+      padding: 12px 16px 22px;
+      animation: slideUp 0.2s ease;
+    }
+    @keyframes slideUp { from { transform: translateY(28px); opacity: 0.5; } to { transform: translateY(0); opacity: 1; } }
+    .sheet-handle { width: 36px; height: 4px; border-radius: 99px; background: #D1D6DB; margin: 0 auto 12px; }
+    .sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 11px; }
+    .sheet-title { font-size: 16px; font-weight: 800; }
+    .sheet-close {
+      appearance: none; border: none; background: var(--soft); color: var(--ink-secondary);
+      width: 28px; height: 28px; border-radius: 50%; font-size: 16px; cursor: pointer;
+    }
+
+    .form-group { margin-bottom: 12px; }
+    .form-label { font-size: 11.5px; font-weight: 700; color: var(--ink-secondary); margin-bottom: 6px; display: block; }
+    .picker-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+    .picker-grid.six { grid-template-columns: repeat(3, 1fr); }
+    .picker-grid.three { grid-template-columns: repeat(3, 1fr); }
+    .pick-btn {
+      appearance: none; border: 1.5px solid var(--border); background: var(--surface-subtle);
+      color: var(--ink); font-family: var(--font); font-size: 12px; font-weight: 700;
+      padding: 8.5px 4px; border-radius: 10px; cursor: pointer;
+    }
+    .pick-btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+
+    .metric-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin: 10px 0 12px; }
+    .metric-box { background: var(--surface-subtle); border-radius: 11px; padding: 9px 6px; text-align: center; }
+    .metric-num { font-size: 15px; font-weight: 800; }
+    .metric-lbl { font-size: 10px; color: var(--ink-muted); margin-top: 2px; }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 80px;
+      transform: translateX(-50%) translateY(14px);
+      background: rgba(25,31,40,0.95);
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 10px 15px;
+      border-radius: 999px;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 60;
+      white-space: nowrap;
+      max-width: calc(100% - 28px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    @media (min-width: 768px) { .toast { position: absolute; bottom: 74px; } }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .helper { font-size: 10.5px; color: var(--ink-muted); line-height: 1.4; margin: 0; }
+  </style>
+</head>
+<body class="frame-on">
+  <div class="desk-toolbar">
+    <div class="desk-brand">내려요 v3 · 모바일 우선 프로토타입</div>
+    <button type="button" class="pill-toggle active" id="frameToggleBtn" aria-pressed="true">폰 프레임 ON</button>
+  </div>
+
+  <div class="phone-stage">
+    <div class="app-shell" id="appShell">
+      <div class="phone-notch" aria-hidden="true">
+        <span id="clockTime">08:10</span>
+        <div class="notch-pill"></div>
+        <span>5G</span>
+      </div>
+
+      <!-- Sticky Header -->
+      <header class="app-header">
+        <div class="header-row">
+          <div class="logo-wrap">
+            <div class="logo-mark">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4" y="3" width="16" height="14" rx="4"/>
+                <path d="M4 11h16"/><path d="m8 17-2 4"/><path d="m16 17 2 4"/>
+                <circle cx="8.5" cy="14" r="1"/><circle cx="15.5" cy="14" r="1"/>
+              </svg>
+            </div>
+            <div>
+              <div class="logo-title">내려요 <span class="v-badge">v3</span></div>
+              <div class="proto-sub"><span class="proto-dot"></span>프로토타입 · 가상 데이터 시뮬레이션</div>
+            </div>
+          </div>
+          <div class="header-chips">
+            <button type="button" class="chip-btn ticket" id="headerTicketBtn">🎟️ 2장</button>
+            <button type="button" class="chip-btn" id="headerCreditBtn">60C</button>
+          </div>
+        </div>
+
+        <nav class="line-tabs" role="tablist" aria-label="노선 선택">
+          <button type="button" class="line-tab active" data-line="L2"><span class="dot" style="background:#00A84D"></span>2호선</button>
+          <button type="button" class="line-tab" data-line="L9"><span class="dot" style="background:#BDB092"></span>9호선</button>
+          <button type="button" class="line-tab" data-line="DX"><span class="dot" style="background:#D4003B"></span>신분당선</button>
+        </nav>
+      </header>
+
+      <!-- Main Scroll Content -->
+      <main class="app-main" id="appMain">
+        <!-- TAB 1: 홈 -->
+        <section class="panel active" id="panel-home" aria-label="홈">
+          <!-- Saved Commute Routine Chip -->
+          <div class="routine-chip-row">
+            <button type="button" class="routine-chip" id="applyRoutineBtn">
+              <span>⚡</span>
+              <span class="txt" id="routineText">매일 08:10 · 2호선 신림→강남</span>
+            </button>
+            <button type="button" class="icon-pill-btn" id="editRoutineBtn">편집</button>
+          </div>
+
+          <!-- Two Big Role Buttons -->
+          <div class="role-cta-grid">
+            <button type="button" class="role-cta seated" id="btnSeated">
+              <span class="r-title">🪑 앉았어요</span>
+              <span class="r-sub">하차 예고 공유 · +1 티켓</span>
+            </button>
+            <button type="button" class="role-cta standing" id="btnStanding">
+              <span class="r-title">🧍 서 있어요</span>
+              <span class="r-sub">빈자리 확률 · 구역 보기</span>
+            </button>
+          </div>
+
+          <!-- Active 5-Min Auto-Delete Banner -->
+          <div class="active-hint-card" id="activeHintCard">
+            <div class="active-hint-top">
+              <strong style="font-size:12.5px;color:#065F46;" id="activeHintTitle">4호차 가운데 · 강남역 하차 예고</strong>
+              <span class="expiry-chip" id="homeExpiryChip">05:00 후 자동 삭제 · 완전 익명</span>
+            </div>
+            <div style="display:flex;gap:7px;">
+              <button type="button" class="primary-btn" id="homeCompleteExitBtn" style="padding:9px 12px;font-size:12px;">하차 완료 → +1 티켓</button>
+              <button type="button" class="secondary-btn" id="homeVibeBtn" style="width:auto;white-space:nowrap;padding:9px 11px;">🔔 1역 전</button>
+            </div>
+          </div>
+
+          <!-- Route & Direction -->
+          <div class="card">
+            <div class="card-head" style="margin-bottom:8px;">
+              <div class="card-title" id="routeTitle">2호선 · 10량</div>
+              <div class="seg-pills" id="l9ModeWrap" style="display:none;">
+                <button type="button" class="seg-pill express active" data-l9mode="express">급행</button>
+                <button type="button" class="seg-pill" data-l9mode="local">일반</button>
+              </div>
+              <button type="button" class="icon-pill-btn" id="refreshBtn" style="padding:4px 9px;font-size:10.5px;">↻ 갱신</button>
+            </div>
+            <div class="route-row">
+              <select id="stationSelect" class="select-box" aria-label="현재 역 선택"></select>
+              <button type="button" class="icon-pill-btn" id="dirBtn">내선순환</button>
+            </div>
+            <div class="next-stops" id="nextStops"></div>
+          </div>
+
+          <!-- Car Strip -->
+          <div class="card">
+            <div class="card-head" style="margin-bottom:6px;">
+              <div>
+                <div class="card-title">칸별 하차 예고</div>
+                <div class="card-sub">7인석/6인석 3개 구역 익명 집계</div>
+              </div>
+              <span class="source-tag live" id="topCarBadge">🔥 예고 집중</span>
+            </div>
+            <div class="train-scroll" id="trainStrip"></div>
+          </div>
+
+          <!-- 3 Bench Zones -->
+          <div class="card" id="zoneSectionCard">
+            <div class="card-head" style="margin-bottom:7px;">
+              <div>
+                <div class="card-title" id="zoneCardTitle">4호차 좌석 구역</div>
+                <div class="card-sub">반짝임: 2정거장 내 하차 · 흐림: 신뢰 60%↓</div>
+              </div>
+              <span class="source-tag live" id="zoneSourceTag">실시간 제보</span>
+            </div>
+
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:9px;flex-wrap:wrap;">
+              <div class="seg-pills">
+                <button type="button" class="seg-pill active" data-src="auto">자동 보완</button>
+                <button type="button" class="seg-pill" data-src="live">실시간 제보</button>
+                <button type="button" class="seg-pill" data-src="public">공공데이터 예측</button>
+              </div>
+              <span class="card-sub" id="carChanceText" style="font-weight:800;color:#059669;">착좌 확률 78%</span>
+            </div>
+
+            <div class="zone-wrap">
+              <div class="zone-blur locked" id="zoneBlur">
+                <div class="car-box">
+                  <div class="door-row">
+                    <div class="door-pill">문 1</div>
+                    <div class="door-pill">문 2</div>
+                    <div class="door-pill">문 3</div>
+                    <div class="door-pill">문 4</div>
+                  </div>
+                  <div class="bench-grid" id="benchGrid"></div>
+                </div>
+                <div id="fallbackNoteWrap"></div>
+              </div>
+
+              <div class="lock-overlay" id="lockOverlay">
+                <p class="lock-msg">앉은 하차역을 공유하거나 티켓 1장으로 모든 구역을 열 수 있어요</p>
+                <button type="button" class="primary-btn" id="lockSeatedBtn" style="max-width:250px;padding:10px 14px;font-size:12.5px;">앉았어요 · 공유하고 열기 (+1 티켓)</button>
+                <button type="button" class="dark-btn" id="lockTicketBtn" style="max-width:250px;padding:9px 14px;font-size:12px;">티켓 1장 사용해 열람</button>
+                <button type="button" class="ghost-btn" id="lockTrialBtn">체험용 무제한 토글 켜기</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="policy-badge">공공 좌석 예약·거래 금지 · 익명 하차 힌트와 착좌 확률 정보만 제공</div>
+        </section>
+
+        <!-- TAB 2: 양보 -->
+        <section class="panel" id="panel-yield" aria-label="양보">
+          <div class="yield-hero">
+            <div class="yield-eyebrow">🤝 감사 크레딧 나눔 · 일반석 전용</div>
+            <div class="yield-title">자리 양보하고 크레딧 받기</div>
+            <div class="yield-desc">내리기 전, 같은 칸에서 서 있는 익명 통근러에게 자리를 양보하면 감사 크레딧과 자리 티켓이 적립돼요.</div>
+            <div class="cap-box">
+              <div class="cap-top">
+                <span>일일 양보 적립 상한</span>
+                <span id="yieldCapText">0 / 2회</span>
+              </div>
+              <div class="cap-bar"><div class="cap-fill" id="yieldCapFill" style="width:0%;"></div></div>
+            </div>
+          </div>
+
+          <div class="priority-note">
+            ⚠️ <strong>일반석 전용 · 교통약자 우선</strong><br/>
+            임산부·노약자·장애인 배려석은 크레딧과 무관하게 언제나 먼저 양보해 주세요.
+          </div>
+
+          <div class="card">
+            <div class="card-head" style="margin-bottom:8px;">
+              <div>
+                <div class="card-title">내 현재 탑승 구역</div>
+                <div class="card-sub" id="yieldLocationText">2호선 4호차 가운데 구역 (7인석)</div>
+              </div>
+              <span class="source-tag live">익명 매칭</span>
+            </div>
+            <button type="button" class="primary-btn" id="startYieldBtn">양보할게요 (+30 크레딧)</button>
+            <p class="helper" style="margin-top:8px;text-align:center;">
+              버튼을 누르면 같은 칸 근처의 익명 요청자와 가볍게 연결됩니다.
+            </p>
+          </div>
+
+          <!-- Matching Preview Card -->
+          <div class="match-card" id="yieldMatchCard">
+            <div class="match-top">
+              <div class="match-avatar">🧍</div>
+              <div>
+                <div style="font-size:13.5px;font-weight:800;color:#065F46;" id="matchTitle">4호차 가운데 구역 · 익명 통근러</div>
+                <div style="font-size:11.5px;color:#047857;margin-top:2px;">"다음 2정거장 동안 잠시 앉을 수 있을까요?"</div>
+              </div>
+            </div>
+            <button type="button" class="primary-btn" id="confirmYieldBtn">감사해요! 자리 양보 확인 (+30C · +1 티켓)</button>
+            <button type="button" class="secondary-btn" id="cancelYieldBtn">이번엔 취소하기</button>
+          </div>
+
+          <div class="policy-badge">현금화·직접 거래 금지 · 감사 크레딧 전용 (어뷰징 방지 일 2회 상한)</div>
+        </section>
+
+        <!-- TAB 3: 내 기록 -->
+        <section class="panel" id="panel-profile" aria-label="내 기록">
+          <div class="profile-hero">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span style="font-size:12px;opacity:0.8;font-weight:700;">내 출퇴근 리워드</span>
+              <span style="font-size:11px;color:#6EE7B7;font-weight:800;" id="profileTier">실버 통근러</span>
+            </div>
+            <div class="hero-stats">
+              <div class="hstat">
+                <div class="hstat-num gold" id="profTickets">2장</div>
+                <div class="hstat-lbl">자리 티켓</div>
+              </div>
+              <div class="hstat">
+                <div class="hstat-num mint" id="profCredits">60C</div>
+                <div class="hstat-lbl">감사 크레딧</div>
+              </div>
+              <div class="hstat">
+                <div class="hstat-num" id="profTrust">92%</div>
+                <div class="hstat-lbl">신뢰 점수</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <button type="button" class="dark-btn" id="profVibeBtn">🔔 1역 전 알림 미리보기</button>
+              <div class="switch-row">
+                <div>
+                  <div style="font-size:12px;font-weight:800;">체험용 무제한 티켓 토글</div>
+                  <div style="font-size:10px;color:var(--ink-muted);">켜면 티켓 차감 없이 모든 구역 열람</div>
+                </div>
+                <button type="button" class="switch-btn" id="unlimitedSwitch" aria-pressed="false" aria-label="체험용 무제한 티켓 토글"></button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Weekly Line Ranking -->
+          <div class="card">
+            <div class="card-head" style="margin-bottom:7px;">
+              <div class="card-title">노선별 주간 랭킹</div>
+              <span class="card-sub">가상 시즌 칭호</span>
+            </div>
+            <div class="seg-pills" id="rankTabs" style="width:100%;display:grid;grid-template-columns:repeat(3,1fr);">
+              <button type="button" class="seg-pill active" data-rline="L2">2호선</button>
+              <button type="button" class="seg-pill" data-rline="L9">9호선</button>
+              <button type="button" class="seg-pill" data-rline="DX">신분당선</button>
+            </div>
+            <div class="rank-list" id="rankList"></div>
+          </div>
+
+          <!-- Collapsible Monetization & Global Expansion Preview -->
+          <details class="fold-card">
+            <summary>수익화 · 글로벌 확장 프리뷰 (목업)</summary>
+            <div class="fold-body">
+              <div class="bm-item">
+                <strong>☕ 편의 구독 (월 3,900원 예시)</strong>
+                좌석 구매·예약 없음 · 1역 전 진동 알림 및 구간별 착좌 확률 분석 전용 구독입니다.
+              </div>
+              <div class="bm-item">
+                <strong>🎁 역 주변 제휴 쿠폰 리워드</strong>
+                감사 크레딧으로 강남·여의도·판교역 카페/편의점 할인권 교환(실제 결제 없음).
+              </div>
+              <div class="bm-item">
+                <strong>🌏 글로벌 확장 로드맵</strong>
+                Seoul 2·9·신분당 → Tokyo Yamanote / London Tube / NYC Subway
+              </div>
+            </div>
+          </details>
+
+          <div class="card">
+            <div class="card-head" style="margin-bottom:7px;">
+              <div class="card-title">최근 기록</div>
+              <span class="card-sub">시뮬레이션</span>
+            </div>
+            <div class="history-list" id="historyList"></div>
+          </div>
+
+          <button type="button" class="secondary-btn" id="resetDemoBtn">데모 상태 초기화 (티켓 2장 · 양보 0/2회)</button>
+        </section>
+      </main>
+
+      <!-- Clean 3-Tab Bottom Nav -->
+      <nav class="bottom-nav" aria-label="하단 메뉴">
+        <button type="button" class="nav-btn active" data-tab="home">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9.5 9-7 9 7V20a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>
+          <span>홈</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="yield">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+          <span>양보</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="profile">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+          <span>내 기록</span>
+        </button>
+      </nav>
+
+      <!-- Seated Check-In Sheet -->
+      <div class="sheet-backdrop" id="checkinSheet" role="dialog" aria-modal="true">
+        <div class="sheet-panel">
+          <div class="sheet-handle"></div>
+          <div class="sheet-head">
+            <div class="sheet-title">3초 하차 예고 등록</div>
+            <button type="button" class="sheet-close" id="ciCloseBtn">×</button>
+          </div>
+          <div class="form-group">
+            <span class="form-label">1. 탑승 칸</span>
+            <div class="picker-grid" id="ciCarGrid"></div>
+          </div>
+          <div class="form-group">
+            <span class="form-label">2. 좌석 구역 (개인번호 없음)</span>
+            <div class="picker-grid three" id="ciZoneGrid"></div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ciExitSelect">3. 내릴 역</label>
+            <select id="ciExitSelect" class="select-box" style="width:100%;"></select>
+          </div>
+          <button type="button" class="primary-btn" id="ciSubmitBtn">등록하고 모든 구역 열기 (+1 티켓)</button>
+          <p class="helper" style="margin-top:8px;text-align:center;">앱을 닫거나 5분이 지나면 즉시 소멸됩니다 · 완전 익명</p>
+        </div>
+      </div>
+
+      <!-- Zone Detail Sheet -->
+      <div class="sheet-backdrop" id="zoneSheet" role="dialog" aria-modal="true">
+        <div class="sheet-panel">
+          <div class="sheet-handle"></div>
+          <div class="sheet-head">
+            <div>
+              <div class="sheet-title" id="zsTitle">4호차 가운데 (7인석)</div>
+              <div class="card-sub" id="zsSub">실시간 제보 · 익명 집계</div>
+            </div>
+            <button type="button" class="sheet-close" id="zsCloseBtn">×</button>
+          </div>
+          <div class="metric-row" id="zsMetrics"></div>
+          <p class="helper" id="zsMsg" style="margin-bottom:12px;font-size:11.5px;color:var(--ink-secondary);"></p>
+          <button type="button" class="danger-btn" id="zsNoExitBtn">안 내렸어요 (신뢰 점수 하락 피드백)</button>
+        </div>
+      </div>
+
+      <!-- Routine Edit Sheet -->
+      <div class="sheet-backdrop" id="routineSheet" role="dialog" aria-modal="true">
+        <div class="sheet-panel">
+          <div class="sheet-handle"></div>
+          <div class="sheet-head">
+            <div class="sheet-title">출퇴근 루틴 편집</div>
+            <button type="button" class="sheet-close" id="rsCloseBtn">×</button>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="rsTime">출근 시간</label>
+            <input type="time" id="rsTime" class="select-box" style="width:100%;background-image:none;padding-right:12px;" value="08:10" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="rsLine">노선</label>
+            <select id="rsLine" class="select-box" style="width:100%;">
+              <option value="L2">2호선</option>
+              <option value="L9">9호선 (급행)</option>
+              <option value="DX">신분당선</option>
+            </select>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:13px;">
+            <div>
+              <label class="form-label" for="rsFrom">출발역</label>
+              <select id="rsFrom" class="select-box" style="width:100%;"></select>
+            </div>
+            <div>
+              <label class="form-label" for="rsTo">하차역</label>
+              <select id="rsTo" class="select-box" style="width:100%;"></select>
+            </div>
+          </div>
+          <button type="button" class="primary-btn" id="rsSaveBtn">루틴 저장</button>
+        </div>
+      </div>
+
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const LINES = {
+        L2: {
+          id: 'L2', name: '2호선', color: '#00A84D', soft: '#E6F6EC', ink: '#FFFFFF', text: '#007A38',
+          cars: 10, circular: true, directions: ['내선순환', '외선순환'],
+          stations: ['시청','을지로입구','동대문역사문화공원','왕십리','건대입구','성수','잠실','삼성','선릉','역삼','강남','교대','사당','신림','구로디지털단지','신도림','영등포구청','합정','홍대입구','신촌']
+        },
+        L9: {
+          id: 'L9', name: '9호선', color: '#BDB092', soft: '#F4F0E6', ink: '#2E2618', text: '#6E6044',
+          cars: 6, circular: false, directions: ['중앙보훈병원 방면', '김포공항 방면'],
+          expressStations: ['김포공항','마곡나루','가양','염창','당산','여의도','노량진','동작','고속터미널','신논현','선정릉','봉은사','종합운동장','석촌'],
+          localStations: ['개화','김포공항','공항시장','신방화','마곡나루','양천향교','가양','증미','등촌','염창','신목동','선유도','당산','국회의사당','여의도','샛강','노량진','노들','흑석','동작','구반포','신반포','고속터미널','사평','신논현','언주','선정릉','삼성중앙','봉은사','종합운동장','삼전','석촌고분','석촌']
+        },
+        DX: {
+          id: 'DX', name: '신분당선', color: '#D4003B', soft: '#FCE8EE', ink: '#FFFFFF', text: '#A8002E',
+          cars: 6, circular: false, directions: ['광교 방면', '신사 방면'],
+          stations: ['신사','논현','신논현','강남','양재','양재시민의숲','청계산입구','판교','정자','미금','동천','수지구청','성복','상현','광교중앙','광교']
+        }
+      };
+
+      const ZONES = [
+        { id: 'left', name: '왼쪽', cap: '7인석' },
+        { id: 'mid', name: '가운데', cap: '7인석' },
+        { id: 'right', name: '오른쪽', cap: '6인석' }
+      ];
+
+      const PUBLIC_BASE = {
+        L2: { station: '교대역', ratios: [32, 38, 29], text: '오전 8시 사당→강남 구간 · 교대역 착좌 확률 38% (공공 승하차 예측 · 목업)' },
+        L9: { station: '여의도역', ratios: [39, 44, 27], text: '오전 8시 염창→여의도 급행 · 여의도역 착좌 확률 44% (공공 승하차 예측 · 목업)' },
+        DX: { station: '강남역', ratios: [46, 52, 31], text: '오전 8시 판교→강남 구간 · 강남역 착좌 확률 52% (공공 승하차 예측 · 목업)' }
+      };
+
+      const RANKINGS = {
+        L2: [
+          { name: '초록바람', title: '2호선 자리 사냥꾼', score: 940 },
+          { name: '성수러너', title: '정직한 하차러', score: 865 },
+          { name: '신림출근러', title: '새벽 환승 마스터', score: 780 }
+        ],
+        L9: [
+          { name: '급행요정', title: '9호선 양보 천사', score: 990 },
+          { name: '여의도직장인', title: '급행 마스터', score: 875 },
+          { name: '가양통근러', title: '출근길 기록왕', score: 740 }
+        ],
+        DX: [
+          { name: '판교부엉이', title: '신분당선 매너왕', score: 910 },
+          { name: '광교출발', title: '신뢰도 99% 유저', score: 830 },
+          { name: '강남직행', title: '깔끔한 예고러', score: 760 }
+        ]
+      };
+
+      const STORAGE_KEY = 'naeryeoyo_v3_state';
+      const defaultPersist = {
+        tickets: 2,
+        credits: 60,
+        trustScore: 92,
+        yieldToday: 0,
+        unlimitedTrial: false,
+        routine: { time: '08:10', lineId: 'L2', from: '신림', to: '강남' },
+        history: [
+          { title: '초기 환영 보상', time: '프로토타입 기본 지급', val: '+2티켓 · +60C' }
+        ]
+      };
+
+      function loadPersist() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return JSON.parse(JSON.stringify(defaultPersist));
+          return Object.assign(JSON.parse(JSON.stringify(defaultPersist)), JSON.parse(raw));
+        } catch (e) {
+          return JSON.parse(JSON.stringify(defaultPersist));
+        }
+      }
+
+      function savePersist() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            tickets: state.tickets,
+            credits: state.credits,
+            trustScore: state.trustScore,
+            yieldToday: state.yieldToday,
+            unlimitedTrial: state.unlimitedTrial,
+            routine: state.routine,
+            history: state.history.slice(0, 12)
+          }));
+        } catch (e) {}
+      }
+
+      const state = {
+        lineId: 'L2',
+        l9Mode: 'express',
+        direction: 1,
+        currentStation: '강남',
+        selectedCar: 4,
+        sourceMode: 'auto',
+        unlocked: false,
+        unlockedByTicket: false,
+        myReg: null,
+        expiresAt: null,
+        ciCar: 4,
+        ciZone: 'mid',
+        yieldMatching: false,
+        rankLine: 'L2',
+        openZoneId: null,
+        phoneFrame: true,
+        simCache: {},
+        ...loadPersist()
+      };
+
+      function getStations(lineId, mode) {
+        const l = LINES[lineId];
+        if (lineId === 'L9') return (mode || state.l9Mode) === 'express' ? l.expressStations : l.localStations;
+        return l.stations;
+      }
+
+      function getNextStations(count) {
+        const l = LINES[state.lineId];
+        const list = getStations(state.lineId);
+        let idx = list.indexOf(state.currentStation);
+        if (idx === -1) idx = 0;
+        const step = state.direction === 0 ? 1 : -1;
+        const out = [];
+        for (let i = 1; i <= count; i++) {
+          let ni = idx + step * i;
+          if (l.circular) {
+            ni = (ni % list.length + list.length) % list.length;
+            out.push(list[ni]);
+          } else if (ni >= 0 && ni < list.length) {
+            out.push(list[ni]);
+          }
+        }
+        return out;
+      }
+
+      function rand(a, b) { return Math.floor(Math.random() * (b - a + 1)) + a; }
+      function simKey() { return `${state.lineId}_${state.l9Mode}_${state.direction}_${state.currentStation}`; }
+
+      function genSim(key) {
+        const l = LINES[state.lineId];
+        const hot = rand(2, Math.max(2, l.cars - 1));
+        const cold = hot === l.cars ? 1 : l.cars;
+        const cars = [];
+        for (let c = 1; c <= l.cars; c++) {
+          const isCold = c === cold;
+          const isHot = c === hot;
+          const zones = ZONES.map((z, idx) => {
+            if (isCold) return { ...z, n1: 0, n2: 0, total: 0, trust: 0, reports: 0 };
+            const n1 = rand(0, isHot ? 3 : 2);
+            const n2 = rand(0, 2);
+            const total = n1 + n2 + rand(0, 1);
+            let trust = rand(72, 95);
+            if (isHot && idx === 0) trust = 92;
+            if (c === Math.max(1, hot - 1) && idx === 2) trust = 54;
+            return { ...z, n1, n2, total, trust, reports: 0 };
+          });
+          cars.push({ car: c, zones });
+        }
+        state.simCache[key] = cars;
+        return cars;
+      }
+
+      function getSim() {
+        const k = simKey();
+        return state.simCache[k] || genSim(k);
+      }
+
+      function usePublic(carObj) {
+        if (state.sourceMode === 'public') return true;
+        if (state.sourceMode === 'live') return false;
+        const userIn = state.myReg && state.myReg.lineId === state.lineId && state.myReg.car === carObj.car;
+        return (carObj.zones.reduce((s, z) => s + z.total, 0) + (userIn ? 1 : 0)) === 0;
+      }
+
+      function carStats(carObj) {
+        if (usePublic(carObj)) {
+          const r = PUBLIC_BASE[state.lineId].ratios[1];
+          return { score: Math.min(82, Math.round(r * 1.4)), lbl: '공공', color: '#60A5FA', bg: '#EFF6FF', text: '#1D4ED8', pub: true };
+        }
+        const userIn = state.myReg && state.myReg.lineId === state.lineId && state.myReg.car === carObj.car ? 1 : 0;
+        const n1 = carObj.zones.reduce((s, z) => s + z.n1, 0) + userIn;
+        const tot = carObj.zones.reduce((s, z) => s + z.total, 0) + userIn;
+        const score = Math.min(96, Math.max(25, 32 + n1 * 12 + (tot - n1) * 5));
+        if (score >= 76) return { score, lbl: '집중', color: '#059669', bg: '#D1FAE5', text: '#065F46', pub: false };
+        if (score >= 58) return { score, lbl: '높음', color: '#10B981', bg: '#ECFDF5', text: '#047857', pub: false };
+        if (score >= 40) return { score, lbl: '보통', color: '#F59E0B', bg: '#FEF3C7', text: '#92400E', pub: false };
+        return { score, lbl: '낮음', color: '#B0B8C1', bg: '#F2F4F6', text: '#4E5968', pub: false };
+      }
+
+      function hasAccess() { return state.unlocked || state.unlockedByTicket || state.unlimitedTrial; }
+
+      function fmtTime() {
+        const d = new Date();
+        return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      }
+
+      function fmtRemain() {
+        if (!state.expiresAt) return '05:00';
+        const s = Math.max(0, Math.ceil((state.expiresAt - Date.now()) / 1000));
+        return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+      }
+
+      function stopTimer() {
+        if (window._expTimer) { clearInterval(window._expTimer); window._expTimer = null; }
+      }
+
+      function startTimer() {
+        stopTimer();
+        window._expTimer = setInterval(() => {
+          if (!state.expiresAt) { stopTimer(); return; }
+          if (Date.now() >= state.expiresAt) {
+            stopTimer();
+            state.expiresAt = null;
+            state.myReg = null;
+            renderAll();
+            toast('5분이 지나 익명 하차 예고가 자동 삭제되었어요');
+            return;
+          }
+          const el = document.getElementById('homeExpiryChip');
+          if (el) el.textContent = `${fmtRemain()} 후 자동 삭제 · 완전 익명`;
+        }, 1000);
+      }
+
+      function toast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toast._t);
+        toast._t = setTimeout(() => el.classList.remove('show'), 2500);
+      }
+
+      function previewVibe() {
+        const s = document.getElementById('appShell');
+        s.classList.remove('vibrate-preview');
+        void s.offsetWidth;
+        s.classList.add('vibrate-preview');
+        try { if (navigator.vibrate) navigator.vibrate([120, 60, 120]); } catch (e) {}
+        toast('다음 역이 하차역이에요! 1정거장 전 알림 발송');
+      }
+
+      function addHistory(title, val) {
+        state.history.unshift({ title, time: `오늘 ${fmtTime()} (시뮬레이션)`, val });
+        savePersist();
+      }
+
+      function applyTheme() {
+        const l = LINES[state.lineId];
+        const r = document.documentElement.style;
+        r.setProperty('--accent', l.color);
+        r.setProperty('--accent-soft', l.soft);
+        r.setProperty('--accent-ink', l.ink);
+        r.setProperty('--accent-text', l.text);
+      }
+
+      function renderHeader() {
+        document.getElementById('clockTime').textContent = state.routine.time || fmtTime();
+        const tk = document.getElementById('headerTicketBtn');
+        tk.classList.toggle('unlimited', state.unlimitedTrial);
+        tk.textContent = state.unlimitedTrial ? '∞ 체험중' : `🎟️ ${state.tickets}장`;
+        document.getElementById('headerCreditBtn').textContent = `${state.credits}C`;
+        document.querySelectorAll('.line-tab').forEach(b => b.classList.toggle('active', b.dataset.line === state.lineId));
+      }
+
+      function renderHome() {
+        const r = state.routine;
+        document.getElementById('routineText').textContent = `매일 ${r.time} · ${LINES[r.lineId].name} ${r.from}→${r.to}`;
+
+        const hintCard = document.getElementById('activeHintCard');
+        if (state.myReg) {
+          hintCard.classList.add('show');
+          const zName = ZONES.find(z => z.id === state.myReg.zoneId)?.name || '가운데';
+          document.getElementById('activeHintTitle').textContent = `${state.myReg.car}호차 ${zName} · ${state.myReg.exitStation}역 하차 예고`;
+          document.getElementById('homeExpiryChip').textContent = `${fmtRemain()} 후 자동 삭제 · 완전 익명`;
+        } else hintCard.classList.remove('show');
+
+        const l = LINES[state.lineId];
+        const modeTxt = state.lineId === 'L9' ? (state.l9Mode === 'express' ? ' · 급행' : ' · 일반') : '';
+        document.getElementById('routeTitle').textContent = `${l.name}${modeTxt} · ${l.cars}량`;
+        const l9w = document.getElementById('l9ModeWrap');
+        l9w.style.display = state.lineId === 'L9' ? 'inline-flex' : 'none';
+        l9w.querySelectorAll('.seg-pill').forEach(b => b.classList.toggle('active', b.dataset.l9mode === state.l9Mode));
+
+        const stList = getStations(state.lineId);
+        if (!stList.includes(state.currentStation)) state.currentStation = stList[Math.min(3, stList.length - 1)];
+        document.getElementById('stationSelect').innerHTML = stList.map(s => `<option value="${s}" ${s === state.currentStation ? 'selected' : ''}>${s}역</option>`).join('');
+        document.getElementById('dirBtn').textContent = l.directions[state.direction];
+
+        const next = getNextStations(3);
+        let ns = `<span class="stop-tag now">현재</span><strong>${state.currentStation}</strong>`;
+        next.forEach((s, i) => { ns += `<span style="color:#CBD5E1">→</span><span class="stop-tag">+${i+1}</span><span>${s}</span>`; });
+        document.getElementById('nextStops').innerHTML = ns;
+
+        // Train strip
+        const sim = getSim();
+        const list = sim.map(c => ({ car: c.car, st: carStats(c) }));
+        const liveOnes = list.filter(x => !x.st.pub);
+        const best = (liveOnes.length ? liveOnes : list).reduce((a, b) => (b.st.score > a.st.score ? b : a), list[0]);
+        document.getElementById('topCarBadge').textContent = best.st.pub ? '📊 공공 예측' : `🔥 ${best.car}호차 집중`;
+        document.getElementById('topCarBadge').className = `source-tag ${best.st.pub ? 'public' : 'live'}`;
+
+        document.getElementById('trainStrip').innerHTML = list.map(({ car, st }) => `
+          <button type="button" class="car-tile ${state.selectedCar === car ? 'selected' : ''} ${st.pub ? 'cold' : ''}" data-car="${car}">
+            <span class="car-num">${car}호차</span>
+            <div class="car-bar"><div class="car-fill" style="width:${st.score}%;background:${st.color};"></div></div>
+            <span class="car-lbl" style="background:${st.bg};color:${st.text};">${st.lbl} ${st.score}%</span>
+          </button>
+        `).join('');
+        document.querySelectorAll('#trainStrip .car-tile').forEach(btn => {
+          btn.addEventListener('click', () => { state.selectedCar = Number(btn.dataset.car); renderHome(); renderYield(); });
+        });
+
+        // Zones
+        const carObj = sim.find(c => c.car === state.selectedCar) || sim[0];
+        const cs = carStats(carObj);
+        const pub = cs.pub;
+        document.getElementById('zoneCardTitle').textContent = `${carObj.car}호차 좌석 구역`;
+        const zTag = document.getElementById('zoneSourceTag');
+        zTag.textContent = pub ? '공공데이터 예측' : '실시간 제보';
+        zTag.className = `source-tag ${pub ? 'public' : 'live'}`;
+        document.getElementById('carChanceText').textContent = `착좌 확률 ${cs.score}%`;
+        document.getElementById('carChanceText').style.color = cs.text;
+        document.querySelectorAll('[data-src]').forEach(b => b.classList.toggle('active', b.dataset.src === state.sourceMode));
+
+        const open = hasAccess();
+        document.getElementById('zoneBlur').classList.toggle('locked', !open);
+        document.getElementById('lockOverlay').style.display = open ? 'none' : 'flex';
+
+        const pb = PUBLIC_BASE[state.lineId];
+        document.getElementById('benchGrid').innerHTML = carObj.zones.map((z, i) => {
+          if (pub) {
+            const ratio = pb.ratios[i] || 33;
+            const fill = Math.max(2, Math.round((ratio / 60) * 5));
+            const segs = Array.from({ length: 5 }, (_, k) => `<span class="bz-seg ${k < fill ? 'pub' : ''}"></span>`).join('');
+            return `
+              <button type="button" class="bench-card pub" data-zone="${z.id}">
+                <div><div class="bz-name">${z.name}</div><div class="bz-cap">${z.cap}</div></div>
+                <div class="bz-bars">${segs}</div>
+                <div class="bz-stat">착좌 확률 ${ratio}%</div>
+                <span class="bz-trust pub">공공 예측</span>
+              </button>`;
+          }
+          const me = state.myReg && state.myReg.lineId === state.lineId && state.myReg.car === carObj.car && state.myReg.zoneId === z.id;
+          const n1 = z.n1 + (me ? 1 : 0);
+          const tot = z.total + (me ? 1 : 0);
+          const tr = z.trust || 80;
+          const trCls = tr >= 85 ? 'trust-high' : (tr < 60 ? 'trust-low' : '');
+          const tagCls = tr >= 85 ? 'high' : (tr < 60 ? 'low' : 'mid');
+          const pulse = (n1 + z.n2 >= 1 && tr >= 60);
+          const segs = Array.from({ length: 5 }, (_, k) => `<span class="bz-seg ${k < Math.min(5, Math.max(1, tot)) ? (tr >= 85 ? 'hot' : 'mid') : ''}"></span>`).join('');
+          return `
+            <button type="button" class="bench-card ${trCls} ${pulse ? 'pulse-2' : ''}" data-zone="${z.id}">
+              <div><div class="bz-name">${z.name}${me ? ' · 나' : ''}</div><div class="bz-cap">${z.cap}</div></div>
+              <div class="bz-bars">${segs}</div>
+              <div class="bz-stat">${tot}명 (+1:${n1})</div>
+              <span class="bz-trust ${tagCls}">신뢰 ${tr}%</span>
+            </button>`;
+        }).join('');
+        document.querySelectorAll('#benchGrid .bench-card').forEach(btn => {
+          btn.addEventListener('click', () => openZoneSheet(btn.dataset.zone));
+        });
+
+        document.getElementById('fallbackNoteWrap').innerHTML = pub
+          ? `<div class="fallback-note">📊 <strong>공공데이터 예측:</strong> ${pb.text}</div>`
+          : '';
+      }
+
+      function renderYield() {
+        const cap = 2;
+        const used = Math.min(cap, state.yieldToday);
+        document.getElementById('yieldCapText').textContent = `${used} / ${cap}회`;
+        document.getElementById('yieldCapFill').style.width = `${(used / cap) * 100}%`;
+
+        const l = LINES[state.lineId];
+        const zName = ZONES.find(z => z.id === (state.myReg?.zoneId || state.ciZone))?.name || '가운데';
+        const carNum = state.myReg?.car || state.selectedCar;
+        document.getElementById('yieldLocationText').textContent = `${l.name} ${carNum}호차 ${zName} 구역`;
+        document.getElementById('matchTitle').textContent = `${carNum}호차 ${zName} 구역 · 익명 통근러`;
+
+        const btn = document.getElementById('startYieldBtn');
+        if (used >= cap) {
+          btn.disabled = true;
+          btn.textContent = '오늘 양보 적립 완료 (2/2회)';
+        } else {
+          btn.disabled = false;
+          btn.textContent = '양보할게요 (+30 크레딧)';
+        }
+        document.getElementById('yieldMatchCard').classList.toggle('show', state.yieldMatching && used < cap);
+      }
+
+      function renderProfile() {
+        document.getElementById('profTickets').textContent = state.unlimitedTrial ? '∞' : `${state.tickets}장`;
+        document.getElementById('profCredits').textContent = `${state.credits}C`;
+        document.getElementById('profTrust').textContent = `${state.trustScore}%`;
+        document.getElementById('profileTier').textContent = state.credits >= 200 ? '골드 매너러' : '실버 통근러';
+
+        const sw = document.getElementById('unlimitedSwitch');
+        sw.classList.toggle('on', state.unlimitedTrial);
+        sw.setAttribute('aria-pressed', String(state.unlimitedTrial));
+
+        document.querySelectorAll('#rankTabs .seg-pill').forEach(b => b.classList.toggle('active', b.dataset.rline === state.rankLine));
+        const list = [...RANKINGS[state.rankLine], { name: '나 (프로토타입)', title: `${LINES[state.rankLine].name} 양보러`, score: 680 + state.credits, me: true }].sort((a, b) => b.score - a.score);
+        document.getElementById('rankList').innerHTML = list.map((it, i) => `
+          <div class="rank-item ${it.me ? 'me' : ''}">
+            <div class="rank-left">
+              <div class="rank-num ${i === 0 ? 'r1' : ''}">${i + 1}</div>
+              <div>
+                <div style="font-size:12.5px;font-weight:800;">${it.name}</div>
+                <div style="font-size:10.5px;color:var(--ink-secondary);font-weight:600;">${it.title}</div>
+              </div>
+            </div>
+            <div style="font-size:12px;font-weight:800;color:var(--accent-text);">${it.score}P</div>
+          </div>
+        `).join('');
+
+        document.getElementById('historyList').innerHTML = state.history.slice(0, 7).map(h => `
+          <div class="history-row">
+            <div><div style="font-weight:700;">${h.title}</div><div style="font-size:10px;color:var(--ink-muted);">${h.time}</div></div>
+            <div class="history-pts">${h.val}</div>
+          </div>
+        `).join('');
+      }
+
+      function renderAll() {
+        applyTheme();
+        renderHeader();
+        renderHome();
+        renderYield();
+        renderProfile();
+      }
+
+      function switchTab(tab) {
+        document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === `panel-${tab}`));
+        document.querySelectorAll('.bottom-nav .nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+        document.getElementById('appMain').scrollTop = 0;
+        if (tab === 'yield') renderYield();
+        if (tab === 'profile') renderProfile();
+      }
+
+      function openCheckinSheet() {
+        const l = LINES[state.lineId];
+        state.ciCar = Math.min(state.selectedCar, l.cars);
+        const cg = document.getElementById('ciCarGrid');
+        cg.classList.toggle('six', l.cars === 6);
+        cg.innerHTML = Array.from({ length: l.cars }, (_, i) => {
+          const c = i + 1;
+          return `<button type="button" class="pick-btn ${state.ciCar === c ? 'active' : ''}" data-c="${c}">${c}호차</button>`;
+        }).join('');
+        cg.querySelectorAll('.pick-btn').forEach(b => b.addEventListener('click', () => {
+          state.ciCar = Number(b.dataset.c);
+          cg.querySelectorAll('.pick-btn').forEach(x => x.classList.toggle('active', Number(x.dataset.c) === state.ciCar));
+        }));
+
+        const zg = document.getElementById('ciZoneGrid');
+        zg.innerHTML = ZONES.map(z => `<button type="button" class="pick-btn ${state.ciZone === z.id ? 'active' : ''}" data-z="${z.id}">${z.name}<br/><span style="font-size:10px;opacity:0.7">${z.cap}</span></button>`).join('');
+        zg.querySelectorAll('.pick-btn').forEach(b => b.addEventListener('click', () => {
+          state.ciZone = b.dataset.z;
+          zg.querySelectorAll('.pick-btn').forEach(x => x.classList.toggle('active', x.dataset.z === state.ciZone));
+        }));
+
+        const next = getNextStations(10);
+        const cands = next.length ? next : getStations(state.lineId).filter(s => s !== state.currentStation);
+        document.getElementById('ciExitSelect').innerHTML = cands.map((s, i) => `<option value="${s}">${s}역${next.length ? ` (+${i+1}역)` : ''}</option>`).join('');
+        document.getElementById('checkinSheet').classList.add('open');
+      }
+
+      function openZoneSheet(zoneId) {
+        const carObj = getSim().find(c => c.car === state.selectedCar) || getSim()[0];
+        const idx = ZONES.findIndex(z => z.id === zoneId);
+        const z = carObj.zones[idx];
+        if (!z) return;
+        state.openZoneId = zoneId;
+        const pub = usePublic(carObj);
+        const pb = PUBLIC_BASE[state.lineId];
+
+        document.getElementById('zsTitle').textContent = `${carObj.car}호차 ${z.name} (${z.cap})`;
+        document.getElementById('zsSub').textContent = pub ? '공공데이터 예측 · 과거 승하차 통계(목업)' : '실시간 제보 · 개인 좌석 번호 없음';
+
+        const noBtn = document.getElementById('zsNoExitBtn');
+        if (pub) {
+          const r = pb.ratios[idx] || 33;
+          document.getElementById('zsMetrics').innerHTML = `
+            <div class="metric-box"><div class="metric-num">${r}%</div><div class="metric-lbl">${pb.station} 착좌 확률</div></div>
+            <div class="metric-box"><div class="metric-num">공공</div><div class="metric-lbl">데이터 출처</div></div>
+            <div class="metric-box"><div class="metric-num">${z.cap}</div><div class="metric-lbl">구역 규모</div></div>`;
+          document.getElementById('zsMsg').textContent = pb.text;
+          noBtn.style.display = 'none';
+        } else {
+          const tr = z.trust || 80;
+          document.getElementById('zsMetrics').innerHTML = `
+            <div class="metric-box"><div class="metric-num">${z.n1}명</div><div class="metric-lbl">다음 역(+1)</div></div>
+            <div class="metric-box"><div class="metric-num">${z.n2}명</div><div class="metric-lbl">+2역 예고</div></div>
+            <div class="metric-box"><div class="metric-num" style="color:${tr >= 85 ? '#059669' : tr < 60 ? '#DC2626' : '#D97706'}">${tr}%</div><div class="metric-lbl">신뢰 점수</div></div>`;
+          document.getElementById('zsMsg').textContent = tr < 60
+            ? `최근 '안 내렸어요' 피드백이 ${z.reports || 1}건 있어 흐리게 표시됩니다.`
+            : '2정거장 내 하차 예고 구역은 반짝임 효과로 표시됩니다.';
+          noBtn.style.display = 'block';
+        }
+        document.getElementById('zoneSheet').classList.add('open');
+      }
+
+      function populateRoutineSelects(lineId) {
+        const list = getStations(lineId, lineId === 'L9' ? 'express' : undefined);
+        const f = document.getElementById('rsFrom');
+        const t = document.getElementById('rsTo');
+        f.innerHTML = list.map(s => `<option value="${s}">${s}역</option>`).join('');
+        t.innerHTML = list.map(s => `<option value="${s}">${s}역</option>`).join('');
+        if (list.includes(state.routine.from)) f.value = state.routine.from;
+        if (list.includes(state.routine.to)) t.value = state.routine.to;
+        else t.selectedIndex = Math.min(3, list.length - 1);
+      }
+
+      // ---------- Wire Events ----------
+      document.getElementById('frameToggleBtn').addEventListener('click', (e) => {
+        state.phoneFrame = !state.phoneFrame;
+        document.body.classList.toggle('frame-on', state.phoneFrame);
+        e.currentTarget.classList.toggle('active', state.phoneFrame);
+        e.currentTarget.setAttribute('aria-pressed', String(state.phoneFrame));
+        e.currentTarget.textContent = state.phoneFrame ? '폰 프레임 ON' : '폰 프레임 OFF';
+      });
+
+      document.getElementById('headerTicketBtn').addEventListener('click', () => switchTab('profile'));
+      document.getElementById('headerCreditBtn').addEventListener('click', () => switchTab('profile'));
+
+      document.querySelectorAll('.line-tab').forEach(btn => btn.addEventListener('click', () => {
+        const nl = btn.dataset.line;
+        if (state.lineId === nl) return;
+        state.lineId = nl;
+        state.direction = nl === 'L2' ? 1 : 0;
+        state.currentStation = nl === 'L2' ? '강남' : nl === 'L9' ? '여의도' : '판교';
+        state.selectedCar = Math.min(state.selectedCar, LINES[nl].cars);
+        renderAll();
+      }));
+
+      document.querySelectorAll('[data-l9mode]').forEach(btn => btn.addEventListener('click', () => {
+        state.l9Mode = btn.dataset.l9mode;
+        const list = getStations('L9', state.l9Mode);
+        if (!list.includes(state.currentStation)) state.currentStation = list.includes('여의도') ? '여의도' : list[0];
+        renderAll();
+      }));
+
+      document.querySelectorAll('[data-src]').forEach(btn => btn.addEventListener('click', () => {
+        state.sourceMode = btn.dataset.src;
+        renderHome();
+      }));
+
+      document.getElementById('stationSelect').addEventListener('change', (e) => { state.currentStation = e.target.value; renderHome(); });
+      document.getElementById('dirBtn').addEventListener('click', () => { state.direction = state.direction === 0 ? 1 : 0; renderHome(); });
+      document.getElementById('refreshBtn').addEventListener('click', () => { genSim(simKey()); renderHome(); toast('가상 예측 데이터를 새로 갱신했어요'); });
+
+      document.getElementById('applyRoutineBtn').addEventListener('click', () => {
+        state.lineId = state.routine.lineId;
+        state.currentStation = state.routine.from;
+        renderAll();
+        toast(`'${LINES[state.lineId].name} ${state.routine.from}→${state.routine.to}' 적용됨`);
+      });
+
+      document.getElementById('editRoutineBtn').addEventListener('click', () => {
+        document.getElementById('rsTime').value = state.routine.time;
+        document.getElementById('rsLine').value = state.routine.lineId;
+        populateRoutineSelects(state.routine.lineId);
+        document.getElementById('routineSheet').classList.add('open');
+      });
+      document.getElementById('rsLine').addEventListener('change', (e) => populateRoutineSelects(e.target.value));
+      document.getElementById('rsCloseBtn').addEventListener('click', () => document.getElementById('routineSheet').classList.remove('open'));
+      document.getElementById('rsSaveBtn').addEventListener('click', () => {
+        state.routine = {
+          time: document.getElementById('rsTime').value || '08:10',
+          lineId: document.getElementById('rsLine').value,
+          from: document.getElementById('rsFrom').value,
+          to: document.getElementById('rsTo').value
+        };
+        state.lineId = state.routine.lineId;
+        state.currentStation = state.routine.from;
+        savePersist();
+        document.getElementById('routineSheet').classList.remove('open');
+        renderAll();
+        toast('출퇴근 루틴을 저장했어요');
+      });
+
+      // Role CTAs
+      document.getElementById('btnSeated').addEventListener('click', openCheckinSheet);
+      document.getElementById('lockSeatedBtn').addEventListener('click', openCheckinSheet);
+
+      function spendTicketUnlock() {
+        if (hasAccess()) {
+          document.getElementById('zoneSectionCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
+          toast('아래에서 좌석 구역을 확인해 보세요!');
+          return;
+        }
+        if (state.tickets <= 0) { toast('티켓이 없어요! 공유 등록하거나 체험 무제한을 켜 보세요'); return; }
+        state.tickets -= 1;
+        state.unlockedByTicket = true;
+        addHistory('서 있음 · 구역 열람', '-1티켓');
+        renderAll();
+        document.getElementById('zoneSectionCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        toast('🎟️ 티켓 1장으로 모든 구역을 열었어요');
+      }
+      document.getElementById('btnStanding').addEventListener('click', spendTicketUnlock);
+      document.getElementById('lockTicketBtn').addEventListener('click', spendTicketUnlock);
+
+      document.getElementById('lockTrialBtn').addEventListener('click', () => {
+        state.unlimitedTrial = true;
+        savePersist();
+        renderAll();
+        toast('∞ 체험용 무제한 토글을 켰어요');
+      });
+
+      // Check-in Submit
+      document.getElementById('ciCloseBtn').addEventListener('click', () => document.getElementById('checkinSheet').classList.remove('open'));
+      document.getElementById('ciSubmitBtn').addEventListener('click', () => {
+        const exitSt = document.getElementById('ciExitSelect').value;
+        state.myReg = { lineId: state.lineId, car: state.ciCar, zoneId: state.ciZone, exitStation: exitSt };
+        state.selectedCar = state.ciCar;
+        state.unlocked = true;
+        state.tickets += 1;
+        state.expiresAt = Date.now() + 5 * 60 * 1000;
+        startTimer();
+        addHistory(`${exitSt}역 하차 예고 등록`, '+1티켓');
+        document.getElementById('checkinSheet').classList.remove('open');
+        renderAll();
+        toast('등록 완료! +1 티켓 · 5분 후 자동 삭제됩니다');
+      });
+
+      document.getElementById('homeCompleteExitBtn').addEventListener('click', () => {
+        const st = state.myReg ? state.myReg.exitStation : state.currentStation;
+        state.tickets += 1;
+        state.credits += 15;
+        state.trustScore = Math.min(99, state.trustScore + 1);
+        state.myReg = null;
+        state.expiresAt = null;
+        stopTimer();
+        addHistory(`${st}역 하차 완료 인증`, '+1티켓 · +15C');
+        renderAll();
+        toast('🎉 하차 완료! +1 티켓 · +15 감사 크레딧 적립');
+      });
+
+      document.getElementById('homeVibeBtn').addEventListener('click', previewVibe);
+      document.getElementById('profVibeBtn').addEventListener('click', previewVibe);
+
+      // Zone Sheet
+      document.getElementById('zsCloseBtn').addEventListener('click', () => document.getElementById('zoneSheet').classList.remove('open'));
+      document.getElementById('zsNoExitBtn').addEventListener('click', () => {
+        const carObj = getSim().find(c => c.car === state.selectedCar);
+        const z = carObj?.zones.find(x => x.id === state.openZoneId);
+        if (!z) return;
+        z.reports = (z.reports || 0) + 1;
+        z.trust = Math.max(25, (z.trust || 80) - 24);
+        document.getElementById('zoneSheet').classList.remove('open');
+        renderHome();
+        toast(`'안 내렸어요' 반영 → 신뢰 점수 ${z.trust}%로 하락`);
+      });
+
+      // Close backdrops on outside tap
+      ['checkinSheet', 'zoneSheet', 'routineSheet'].forEach(id => {
+        document.getElementById(id).addEventListener('click', (e) => {
+          if (e.target.id === id) e.currentTarget.classList.remove('open');
+        });
+      });
+
+      // Yield Tab
+      document.getElementById('startYieldBtn').addEventListener('click', () => {
+        if (state.yieldToday >= 2) return;
+        state.yieldMatching = true;
+        renderYield();
+        toast('같은 칸의 익명 요청자를 찾았어요!');
+      });
+      document.getElementById('cancelYieldBtn').addEventListener('click', () => {
+        state.yieldMatching = false;
+        renderYield();
+      });
+      document.getElementById('confirmYieldBtn').addEventListener('click', () => {
+        if (state.yieldToday >= 2) return;
+        state.yieldToday += 1;
+        state.credits += 30;
+        state.tickets += 1;
+        state.yieldMatching = false;
+        addHistory(`자리 양보 완료 (${state.yieldToday}/2회)`, '+30C · +1티켓');
+        renderAll();
+        toast('감사해요! +30 크레딧 · +1 자리 티켓 적립');
+      });
+
+      // Profile Tab
+      document.getElementById('unlimitedSwitch').addEventListener('click', () => {
+        state.unlimitedTrial = !state.unlimitedTrial;
+        savePersist();
+        renderAll();
+        toast(state.unlimitedTrial ? '∞ 체험용 무제한 토글을 켰어요' : '체험용 무제한 토글을 껐어요');
+      });
+      document.querySelectorAll('#rankTabs .seg-pill').forEach(b => b.addEventListener('click', () => {
+        state.rankLine = b.dataset.rline;
+        renderProfile();
+      }));
+
+      document.getElementById('resetDemoBtn').addEventListener('click', () => {
+        state.tickets = 2;
+        state.credits = 60;
+        state.yieldToday = 0;
+        state.yieldMatching = false;
+        state.unlocked = false;
+        state.unlockedByTicket = false;
+        state.unlimitedTrial = false;
+        state.myReg = null;
+        state.expiresAt = null;
+        stopTimer();
+        savePersist();
+        renderAll();
+        switchTab('home');
+        toast('데모 상태가 초기화되었어요');
+      });
+
+      document.querySelectorAll('.bottom-nav .nav-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+
+      window.addEventListener('pagehide', () => { state.myReg = null; state.expiresAt = null; stopTimer(); });
+
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
