@@ -1,7 +1,7 @@
 {
-  "name": "Baton — 지하철 자리 바통",
-  "short_name": "Baton",
-  "description": "2호선·9호선·신분당선 익명 구역 하차 예고, 착좌 확률 예측 및 자리 바통 프로토타입",
+  "name": "바통 (Baton) v4 — 지하철 자리 바통",
+  "short_name": "바통",
+  "description": "2호선·9호선·신분당선 익명 구역 하차 예고, 착좌 확률 예측 및 비대면 바통 넘기기 프로토타입",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
